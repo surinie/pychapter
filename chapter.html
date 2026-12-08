@@ -49,6 +49,8 @@ body.rooms-on { background: var(--yellow); }
   transform: translate(-50%, -50%) scale(var(--s));
   transform-origin: 50% 50%;
   width: 1728px;
+  padding: 0 414px;          /* 글 폭 900px — 긴 줄글은 이 안에서 줄바꿈 */
+  word-break: keep-all;
   text-align: center;
   color: #fff;
   font-weight: 700;
@@ -56,10 +58,28 @@ body.rooms-on { background: var(--yellow); }
   line-height: 1.8;
   letter-spacing: -0.2px;
   opacity: 0;
-  transition: opacity .9s ease;
+  transition: opacity .6s ease;
   pointer-events: none;
 }
 .intro.show { opacity: 1; }
+.intro img.story-img { display: block; margin: 0 auto; max-width: 960px; max-height: 760px; }
+
+/* 호실을 마친 뒤 한 문장 (인트로와 같은 형식) — 검정 화면 */
+.story {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #000;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .6s ease, visibility 0s linear .6s;
+}
+.story.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .6s ease, visibility 0s;
+}
+.story .intro { z-index: 1; }
 
 /* ---------- 건너뛰기: 오른쪽 위 고정 ---------- */
 .skip {
@@ -69,7 +89,7 @@ body.rooms-on { background: var(--yellow); }
   transform: scale(var(--s));
   transform-origin: 100% 0;
   font-family: inherit;
-  font-weight: 300;
+  font-weight: 700;
   font-size: 30px;
   line-height: 1;
   background: none;
@@ -89,7 +109,6 @@ body.rooms-on .skip {
   visibility: visible;
   transition: opacity .9s ease .3s, visibility 0s;
 }
-.skip:hover { font-weight: 700; }
 
 /* ---------- 호실 배치 (1728x1117 캔버스, 화면 중앙 고정) ---------- */
 .rooms {
@@ -110,76 +129,777 @@ body.rooms-on .rooms {
   transition: opacity .9s ease .3s, visibility 0s;
 }
 
-.room {
-  position: absolute;
-  display: block;
-  text-decoration: none;
-  color: inherit;
-  cursor: default;
+/* ---------- 서울 지도 + 이사 경로 점 ---------- */
+/* 안내 문구: 왼쪽 위 고정 */
+.map-title {
+  position: fixed;
+  left: calc(60px * var(--s));
+  top: calc(50px * var(--s));
+  transform: scale(var(--s));
+  transform-origin: 0 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .9s ease .3s, visibility 0s linear 1.2s;
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 1;
+  letter-spacing: -0.3px;
 }
 
-/* 흰 면 */
-.room::before {
+/* 지도 이미지 상자 — 점·라벨은 이 상자 기준 % 위치 (map.png 비율이 달라도 맞음) */
+body.rooms-on .map-title {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .9s ease .3s, visibility 0s;
+}
+.map {
+  position: absolute;
+  left: 197px;
+  top: 138px;
+  width: 1243px;
+}
+.map > img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+
+/* 점 */
+.stop {
+  position: absolute;
+  width: 0;
+  height: 0;
+  z-index: 1;
+}
+.stop .dot {
+  position: absolute;
+  left: calc(var(--d) / -2);
+  top: calc(var(--d) / -2);
+  width: var(--d);
+  height: var(--d);
+  border-radius: 50%;
+  background: var(--yellow);
+  border: 1.6px solid transparent;
+  opacity: 0;
+  transform: scale(.3);
+  transition: opacity .6s ease, transform .6s cubic-bezier(.3, 1.6, .5, 1), background-color .4s ease, border-color .4s ease;
+  cursor: default;
+  --d: 32px;
+}
+.stops { --d: 32px; }
+/* 지나온 점: 흰색 + 검정 획 */
+.stop.passed .dot { opacity: 1; transform: scale(1); background: #fff; border-color: var(--ink); }
+/* 지금 갈 점: 노란 불 (천천히 번지는 빛) */
+.stop.active { z-index: 3; }
+.stop.active .dot {
+  opacity: 1;
+  transform: scale(1);
+  cursor: pointer;
+  transition-delay: 1.2s;
+  animation: glow 1.8s ease-in-out 1.8s infinite;
+}
+.rooms.quick .stop.active .dot { transition-delay: .2s; animation-delay: .8s; }
+@keyframes glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 240, 1, .75); }
+  50%      { box-shadow: 0 0 0 12px rgba(255, 240, 1, 0); }
+}
+.stop:not(.passed):not(.active) { pointer-events: none; }
+
+/* 호버 시 정보 상자: 작은 통학 시간 + 동네·집 유형 */
+.stop .info {
+  position: absolute;
+  left: calc(var(--d) / 2 + 14px);
+  top: calc(var(--d) / -2 - 10px);
+  padding: 9px 10px 10px;
+  background: #fff;
+  border: 1.6px solid var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity .2s ease, transform .2s ease;
+  z-index: 5;
+  --d: 32px;
+}
+.stop .info small {
+  display: block;
+  font-weight: 300;
+  font-size: 13px;
+  line-height: 1;
+  color: #555;
+  margin-bottom: 7px;
+}
+.stop .info b {
+  display: block;
+  font-weight: 700;
+  font-size: 21px;
+  line-height: 1;
+}
+.stop.passed:hover, .stop.active:hover { z-index: 6; }
+.stop.passed .dot:hover + .info,
+.stop.active .dot:hover + .info { opacity: 1; transform: none; }
+
+/* 고정 라벨 (서울대) */
+.place {
+  position: absolute;
+  transform: translate(0, -50%);
+  padding: 7px 12px 8px;
+  background: #fff;
+  border: 1.6px solid var(--ink);
+  font-weight: 300;
+  font-size: 20px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.place::before {                 /* 실제 위치 표시: 작은 검은 점 */
   content: '';
   position: absolute;
-  inset: 0;
-  border-radius: var(--R);
-  background: var(--paper);
-  opacity: 0;
-  transition: opacity .8s ease;
+  left: -14px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: var(--ink);
 }
-.room.active::before { opacity: 1; transition-delay: 1.2s; }
-.room.active { cursor: pointer; }
 
-/* 모서리마다 끊긴 선 */
-.room .e { position: absolute; background: var(--ink); }
-.room .t, .room .b { left: var(--gap); right: var(--gap); height: var(--line); }
-.room .l, .room .r { top: var(--gap); bottom: var(--gap); width: var(--line); }
-.room .t { top: 0; }
-.room .b { bottom: 0; }
-.room .l { left: 0; }
-.room .r { right: 0; }
+/* =========================================================
+   배치 팝업
+   ========================================================= */
+.popup-layer {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, .55);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .45s ease, visibility 0s linear .45s;
+  z-index: 10;
+}
+.popup-layer.open {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .45s ease, visibility 0s;
+}
 
-/* 명패 png — .room 안에 들어 있어 칸과 함께 움직임 (상대위치 고정) */
-.plate {
+/* 1728x1117 캔버스 — 화면 중앙 고정, 스케일 */
+.popup-stage {
   position: absolute;
   left: 50%;
-  top: 18px;
-  width: 180px;
-  transform: translateX(-50%);
-  display: block;
+  top: 50%;
+  width: 1728px;
+  height: 1117px;
+  transform: translate(-50%, -50%) scale(var(--s));
+  transform-origin: 50% 50%;
 }
+
+/* 팝업 본체 (크기는 JS에서 호실별로 강제 지정) */
+.popup {
+  position: absolute;
+  background: #000;
+  overflow: hidden;
+  transform: scale(.97);
+  transition: transform .45s ease;
+}
+.popup-layer.open .popup { transform: scale(1); }
+
+/* 상단 흰색 바 (웹 창 상단 형태) + 닫기 */
+.topbar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: #fff;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.topbar.moving { cursor: grabbing; }
+.close {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  width: 38px;
+  height: 38px;
+  transform: translateY(-50%);
+  background: none;
+  border: 1.6px solid var(--ink);
+  cursor: pointer;
+}
+.close::before, .close::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 1.6px;
+  background: var(--ink);
+}
+.close::before { transform: translate(-50%, -50%) rotate(45deg); }
+.close::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+
+/* 왼쪽: 방 바닥 */
+.floor {
+  position: absolute;
+  background: var(--paper);
+  overflow: hidden;
+}
+.wall { position: absolute; background: var(--ink); pointer-events: none; }
+
+/* ---------- 평면도 요소 (단순 조형) ---------- */
+.plan { position: absolute; pointer-events: none; }
+/* 화장실 바닥: 옅은 회색 + 타일 격자 */
+.plan.wet {
+  background-color: #E9E9E9;
+  background-image:
+    linear-gradient(#B8B8B8 1.2px, transparent 1.2px),
+    linear-gradient(90deg, #B8B8B8 1.2px, transparent 1.2px);
+  background-size: 56px 56px;
+}
+.plan-svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+
+/* 창문: 방 안쪽 벽면을 따라 두 줄 + 양 끝 마감 */
+.opening { position: absolute; background: var(--paper); pointer-events: none; }
+.opening.window::after {            /* 창문: 가운데 선 */
+  content: '';
+  position: absolute;
+  background: var(--ink);
+}
+.opening.window.h::after { left: 0; right: 0; top: 50%; height: 1.6px; transform: translateY(-50%); }
+.opening.window.v::after { top: 0; bottom: 0; left: 50%; width: 1.6px; transform: translateX(-50%); }
+.opening.window.h.top    { box-shadow: inset 0 -1.6px 0 var(--ink), inset 1.6px 0 0 var(--ink), inset -1.6px 0 0 var(--ink); }
+.opening.window.h.bottom { box-shadow: inset 0 1.6px 0 var(--ink),  inset 1.6px 0 0 var(--ink), inset -1.6px 0 0 var(--ink); }
+.opening.window.v.left   { box-shadow: inset -1.6px 0 0 var(--ink), inset 0 1.6px 0 var(--ink), inset 0 -1.6px 0 var(--ink); }
+.opening.window.v.right  { box-shadow: inset 1.6px 0 0 var(--ink),  inset 0 1.6px 0 var(--ink), inset 0 -1.6px 0 var(--ink); }
+
+.placed {
+  position: absolute;
+  display: block;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-drag: none;
+  touch-action: none;
+}
+.placed.lifted { opacity: 0; }
+
+/* 오른쪽: 사물 목록 (세로 스크롤) */
+.panel {
+  position: absolute;
+  background: var(--paper);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #C4C4C4 transparent;
+}
+.panel::-webkit-scrollbar { width: 22px; }
+.panel::-webkit-scrollbar-track { background: transparent; margin: 30px 0; }
+.panel::-webkit-scrollbar-thumb {
+  background: #C4C4C4;
+  border-radius: 11px;
+  border: 7px solid var(--paper);
+}
+.slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 40px;
+}
+.slot img {
+  display: block;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-drag: none;
+  touch-action: none;
+}
+.panel-empty {
+  padding: 40px;
+  font-weight: 300;
+  font-size: 20px;
+  color: #888;
+  text-align: center;
+  line-height: 1.6;
+}
+
+/* 하단 버튼 */
+.pbtn {
+  position: absolute;
+  border: none;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 28px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.pbtn.retry { background: #C4C4C4; }
+.pbtn.done  { background: var(--yellow); }
+
+/* 선택한 가구 아래 버튼 (정사각형 두 칸 + 가운데 선) */
+.ctrl {
+  position: absolute;
+  z-index: 4;
+  display: none;
+  background: #fff;
+  border: 1.6px solid var(--ink);
+}
+.ctrl.show { display: flex; }
+.ctrl button {
+  position: relative;
+  flex: 1;
+  border: none;
+  background: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ctrl .ctrl-del { border-right: 1.6px solid var(--ink); }
+.ctrl .ctrl-del::before, .ctrl .ctrl-del::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 1.6px;
+  background: var(--ink);
+}
+.ctrl .ctrl-del::before { transform: translate(-50%, -50%) rotate(45deg); }
+.ctrl .ctrl-del::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+.placed { transform-origin: 50% 50%; }
+.ghost  { transform-origin: 50% 50%; }
+
+/* 드래그 중인 사물 */
+.ghost {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  z-index: 5;
+  opacity: .9;
+}
+.ghost.invalid { filter: drop-shadow(0 0 6px rgba(255, 0, 0, .95)); opacity: .6; }
+.ghost.outside { opacity: .5; }
+
+/* 가구 이름 툴팁 — 화면 기준 고정 (게임 창·결과 화면 어디서나) */
+.tip {
+  position: fixed;
+  z-index: 100;
+  transform: scale(var(--s));
+  transform-origin: 0 0;
+  padding: 8px 14px 9px;
+  background: #fff;
+  color: var(--ink);
+  border: 1.6px solid var(--ink);
+  font-weight: 300;
+  font-size: 20px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .15s ease;
+}
+.tip.show { opacity: 1; }
+
+/* 경고 팝업 (임시 디자인 — 추후 교체) */
+.alert-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .45);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .25s ease, visibility 0s linear .25s;
+}
+.alert-layer.open {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .25s ease, visibility 0s;
+}
+.alert {
+  width: 560px;
+  padding: 56px 48px 44px;
+  background: var(--paper);
+  text-align: center;
+}
+.alert p {
+  font-weight: 300;
+  font-size: 26px;
+  line-height: 1.6;
+  margin-bottom: 36px;
+}
+.alert button {
+  width: 205px;
+  height: 72px;
+  border: none;
+  background: var(--yellow);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 26px;
+  cursor: pointer;
+}
+
+/* =========================================================
+   배치 결과 화면 (흰 오버레이 + 팝업)
+   ========================================================= */
+.result-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  transform: translateZ(0);   /* 결과 화면을 독립 레이어로 — 뒤 게임 화면이 비쳐 그려지는 현상 방지 */
+  isolation: isolate;
+  background: rgba(255, 255, 255, .72);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .45s ease, visibility 0s linear .45s;
+}
+.result-layer.open {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .45s ease, visibility 0s;
+}
+.result-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1728px;
+  height: 1117px;
+  transform: translate(-50%, -50%) scale(var(--s));
+  transform-origin: 50% 50%;
+}
+
+/* 결과 팝업: 모서리마다 끊긴 선 (타이틀·호실 칸과 같은 표현) */
+.result {
+  position: absolute;
+  left: 364px;
+  top: 318px;
+  width: 1040px;
+  height: 556px;
+  background: var(--paper);
+  border-radius: var(--R);   /* 타이틀 도형과 같은 둥근 모서리 */
+  --rg: 18px;          /* 모서리 틈 */
+  --hd: 78px;          /* 머리줄 높이 */
+}
+.result .e { position: absolute; background: var(--ink); }
+.result .t, .result .b, .result .hl { left: var(--rg); right: var(--rg); height: var(--line); }
+.result .l, .result .r { top: var(--rg); bottom: var(--rg); width: var(--line); }
+.result .t  { top: 0; }
+.result .b  { bottom: 0; }
+.result .hl { top: var(--hd); }
+.result .l  { left: 0; }
+.result .r  { right: 0; }
+/* 가운데 세로선: 머리줄 / 본문 따로 (사이에 틈) */
+.result .vh, .result .vb { left: 50%; width: var(--line); transform: translateX(-50%); }
+.result .vh { top: var(--rg); height: calc(var(--hd) - var(--rg) - 16px); }
+.result .vb { top: calc(var(--hd) + 16px); bottom: var(--rg); }
+
+.result h3 {
+  position: absolute;
+  top: 0;
+  height: var(--hd);
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.3px;
+}
+.result h3.h-keep { left: 32px; }
+.result h3.h-drop { left: calc(50% + 22px); }
+
+.result .col {
+  position: absolute;
+  top: calc(var(--hd) + 16px);
+  bottom: 18px;
+  width: calc(50% - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #C4C4C4 transparent;
+}
+.result .col.keep { left: 4px; }
+.result .col.drop { left: calc(50% + 12px); }
+.result .col::-webkit-scrollbar { width: 22px; }
+.result .col::-webkit-scrollbar-track { background: transparent; }
+.result .col::-webkit-scrollbar-thumb {
+  background: #C4C4C4;
+  border-radius: 11px;
+  border: 7px solid var(--paper);
+}
+.result .col .slot { position: relative; }
+/* 목록 그림은 끌기 대상이 아니므로 터치·트랙패드 스크롤을 막지 않게 */
+.result .col .slot img { cursor: default; touch-action: pan-y; }
+.result .col { overscroll-behavior: contain; touch-action: pan-y; cursor: grab; }
+.result .col.dragging { cursor: grabbing; user-select: none; }
+/* 목록 번호: 검은 정사각형 + 흰 숫자 (머리줄 글자와 같은 x) */
+.result .col .num {
+  position: absolute;
+  top: 18px;
+  width: 30px;
+  height: 30px;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 30px;
+  text-align: center;
+}
+.result .col.keep .num { left: 28px; }   /* 머리줄 left 32 - 칸 left 4 */
+.result .col.drop .num { left: 10px; }   /* 머리줄 50%+22 - 칸 50%+12 */
+.result .col-empty {
+  padding: 40px 32px;
+  font-weight: 300;
+  font-size: 22px;
+  color: #999;
+}
+
+/* 결과 팝업 단계 전환 */
+.result .view {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .35s ease, visibility 0s linear .35s;
+}
+.result .view.show {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .35s ease .1s, visibility 0s;
+}
+/* 결과 화면이 닫혀 있을 때는 안쪽 내용도 확실히 숨김
+   (자식에 visibility: visible 이 있으면 부모가 hidden 이어도 보이고 클릭되기 때문) */
+.result-layer:not(.open) { pointer-events: none; }
+.result-layer:not(.open) .view.show { visibility: hidden; transition: opacity .35s ease, visibility 0s linear .45s; }
+
+/* 2단계: 방 정보 */
+.info-img {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  width: 407px;
+  height: 516px;
+  object-fit: cover;
+  display: block;
+  background: #E2E2E2;
+}
+.info-body {
+  position: absolute;
+  left: 443px;
+  top: 0;
+  width: 570px;
+  height: 100%;
+}
+.info-title {
+  position: absolute;
+  left: 25px;
+  top: 42px;
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 1;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--ink);
+}
+.info-desc {
+  position: absolute;
+  left: 25px;
+  top: 112px;
+  width: 500px;
+  font-weight: 300;
+  font-size: 22px;
+  line-height: 1.82;
+  letter-spacing: -0.3px;
+  word-break: keep-all;
+}
+.info-table {
+  position: absolute;
+  left: 0;
+  top: 404px;
+  width: 570px;
+  height: 132px;
+  --col: 306px;        /* 왼쪽 칸 폭 */
+  --hh: 46px;          /* 머리줄 높이 */
+}
+.info-table .it-l { position: absolute; left: 0; right: 0; height: var(--line); background: var(--ink); }
+.info-table .it-l.top { top: 0; }
+.info-table .it-l.mid { top: var(--hh); }
+.info-table .it-v { position: absolute; left: var(--col); width: var(--line); background: var(--ink); }
+.info-table .it-v.head { top: 6px; height: calc(var(--hh) - 12px); }
+.info-table .it-v.val  { top: calc(var(--hh) + 8px); bottom: 0; }
+.info-table .it-h {
+  position: absolute;
+  top: 0;
+  height: var(--hh);
+  display: flex;
+  align-items: center;
+  font-weight: 300;
+  font-size: 19px;
+}
+.info-table .it-h.ca { left: 13px; }
+.info-table .it-h.cb { left: calc(var(--col) + 16px); }
+.info-table .it-d {
+  position: absolute;
+  top: var(--hh);
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 300;
+  font-size: 25px;
+}
+.info-table .it-d.ca { left: 0; width: var(--col); }
+.info-table .it-d.cb { left: var(--col); right: 0; }
+
+/* 2단계에서는 말풍선 숨김 */
+.bubble, .counter { transition: opacity .3s ease, visibility 0s; }
+.result-layer.step-info .bubble,
+.result-layer.step-info .counter { opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility 0s linear .3s; }
+
+/* 말풍선 + 멘트 번호 */
+.bubble {
+  position: absolute;
+  left: 60px;
+  top: 68px;
+  width: 470px;
+  height: 222px;
+  cursor: pointer;
+  user-select: none;
+}
+.bubble svg { position: absolute; inset: 0; overflow: visible; }
+.bubble .msg {
+  position: absolute;
+  left: 40px;
+  top: 20px;
+  width: 386px;
+  height: 172px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-weight: 300;
+  font-size: 24px;
+  line-height: 1.5;
+  letter-spacing: -0.3px;
+  word-break: keep-all;
+  transition: opacity .2s ease;
+}
+.bubble .msg.out { opacity: 0; }
+.counter {
+  position: absolute;
+  left: 44px;
+  top: 84px;
+  font-weight: 300;
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: .5px;
+}
+
+/* 다음으로 (세로, 시작하기와 같은 형식) */
+.next {
+  position: absolute;
+  left: 1440px;
+  top: 714px;
+  height: 162px;
+  display: flex;
+  align-items: stretch;
+  background: none;
+  border: none;
+  font-family: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+.next .bar { width: 2px; background: var(--ink); }
+.next .label {
+  margin-left: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1;
+  padding: 10px 0 6px;
+}
+.next .label span { display: block; }
 </style>
 </head>
 <body>
 
 <p class="intro" id="intro"></p>
 
-<!-- 칸(직사각형) + 명패 png 를 한 그룹으로 묶음 -->
+<!-- 호실을 마친 뒤 한 문장 -->
+<div class="story" id="story"><p class="intro" id="storyText"></p></div>
+
+<!-- 서울 지도 — 점과 라벨은 JS(STOPS, PLACES)에서 위경도로 배치 -->
+<p class="map-title">노란색 점을 클릭하세요</p>
 <div class="rooms" id="rooms">
-  <div class="room" data-room="101" style="left:352px;top:99px;width:234px;height:285px;">
-    <span class="e t"></span><span class="e b"></span><span class="e l"></span><span class="e r"></span>
-    <img class="plate" src="101.png" alt="101호">
-  </div>
-  <div class="room" data-room="102" style="left:84px;top:428px;width:234px;height:285px;">
-    <span class="e t"></span><span class="e b"></span><span class="e l"></span><span class="e r"></span>
-    <img class="plate" src="102.png" alt="102호">
-  </div>
-  <div class="room" data-room="103" style="left:1412px;top:427px;width:234px;height:285px;">
-    <span class="e t"></span><span class="e b"></span><span class="e l"></span><span class="e r"></span>
-    <img class="plate" src="103.png" alt="103호">
-  </div>
-  <div class="room" data-room="104" style="left:881px;top:757px;width:234px;height:285px;">
-    <span class="e t"></span><span class="e b"></span><span class="e l"></span><span class="e r"></span>
-    <img class="plate" src="104.png" alt="104호">
-  </div>
-  <div class="room" data-room="105" style="left:1415px;top:757px;width:234px;height:285px;">
-    <span class="e t"></span><span class="e b"></span><span class="e l"></span><span class="e r"></span>
-    <img class="plate" src="105.png" alt="105호">
+  <div class="map" id="map">
+    <img src="map.png" alt="서울 지도">
   </div>
 </div>
 
 <button class="skip" id="skip" type="button">건너뛰기</button>
+
+<!-- 배치 팝업 -->
+<div class="popup-layer" id="popupLayer" aria-hidden="true">
+  <div class="popup-stage">
+    <div class="popup" id="popup" role="dialog" aria-modal="true">
+      <div class="topbar" id="topbar">
+        <button class="close" id="btnClose" type="button" aria-label="닫기"></button>
+      </div>
+      <div class="floor" id="floor"></div>
+      <div class="panel" id="panel"></div>
+      <button class="pbtn retry" id="btnRetry" type="button">다시하기</button>
+      <button class="pbtn done"  id="btnDone"  type="button">배치완료</button>
+    </div>
+    <!-- 경고 팝업 (임시 디자인) -->
+    <div class="alert-layer" id="alertLayer" aria-hidden="true">
+      <div class="alert" role="alertdialog" aria-modal="true">
+        <p id="alertMsg"></p>
+        <button type="button" id="alertOk">확인</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 배치 결과 화면 -->
+<div class="result-layer" id="resultLayer" aria-hidden="true">
+  <div class="result-stage">
+    <div class="counter" id="counter">01/01</div>
+    <div class="bubble" id="bubble" role="button" tabindex="0" aria-label="다음 멘트">
+      <svg viewBox="0 0 470 222" width="470" height="222" aria-hidden="true">
+        <!-- 말풍선: 타원 + 왼쪽 아래 꼬리 (꼬리 밑변은 타원 선을 덮어 하나로 이어짐) -->
+        <ellipse cx="235" cy="107" rx="229" ry="103" fill="#fff" stroke="#000" stroke-width="1.6"/>
+        <!-- 연결부 덮개: 꼬리 밑변을 타원 안쪽까지 넓힌 흰 도형 → 타원 선이 끊김 없이 꼬리로 이어짐 -->
+        <polygon points="53,163 16,218 84,178 80,170 60,160" fill="#fff" stroke="none"/>
+        <polyline points="50,167.7 16,218 80,183" fill="none" stroke="#000" stroke-width="1.6"
+                  stroke-linejoin="miter" stroke-linecap="round"/>
+      </svg>
+      <p class="msg" id="msg"></p>
+    </div>
+    <div class="result">
+      <span class="e t"></span><span class="e b"></span><span class="e l"></span><span class="e r"></span>
+      <!-- 1단계: 배치한 물건 / 버린 물건 -->
+      <div class="view view-list show" id="viewList">
+        <span class="e hl"></span><span class="e vh"></span><span class="e vb"></span>
+        <h3 class="h-keep">배치한 물건</h3>
+        <h3 class="h-drop">버린 물건</h3>
+        <div class="col keep" id="colKeep"></div>
+        <div class="col drop" id="colDrop"></div>
+      </div>
+      <!-- 2단계: 방 정보 -->
+      <div class="view view-info" id="viewInfo">
+        <img class="info-img" id="infoImg" alt="">
+        <div class="info-body">
+          <h4 class="info-title" id="infoTitle"></h4>
+          <p class="info-desc" id="infoDesc"></p>
+          <div class="info-table">
+            <span class="it-l top"></span><span class="it-l mid"></span>
+            <span class="it-v head"></span><span class="it-v val"></span>
+            <span class="it-h ca">평균 면적</span><span class="it-h cb" id="infoRentLabel">평균 월세</span>
+            <span class="it-d ca" id="infoArea"></span><span class="it-d cb" id="infoRent"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button class="next" id="btnNext" type="button" aria-label="다음으로">
+      <span class="bar"></span>
+      <span class="label"><span>다</span><span>음</span><span>으</span><span>로</span></span>
+    </button>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -192,38 +912,1294 @@ body.rooms-on .rooms {
   addEventListener('resize', fit); fit();
 
   /* ---------- 인트로 문장 ---------- */
+  /* 프롤로그 — 한 항목이 한 화면 (긴 글은 자동 줄바꿈) */
   const LINES = [
-    '보증금 백만 원, 월세 이십오만 원. 이 이상은 낼 수 없다.',
-    '원룸 하나 정도는 구할 수 있겠지,<br>아니면 옥탑이라도.'
+    '치열한 입시 끝에 나는 서울대생이 되었다. 스무 살 봄, 서울역에 내려 캐리어를 끌고 관악산 아래까지 왔다. ' +
+    '부모님이 평생 모은 돈에 대출까지 보태 봉천동 신축 원룸을 마련해주셨다.'
   ];
-  const FADE = 900;    // 페이드 시간(ms) — CSS transition과 동일
-  const HOLD = 2000;   // 문장 유지 시간(ms)
+  const FADE = 600;    // 페이드 시간(ms) — CSS transition(.6s)과 동일
+  /* 문장 유지 시간: 글자 수에 비례 (짧은 문장은 짧게, 긴 문장은 읽을 만큼) */
+  const HOLD_BASE = 500, HOLD_PER_CHAR = 35, HOLD_MIN = 900, HOLD_MAX = 6000;
+  const IMG_HOLD  = 3000;   // 이미지(기사) 화면 유지 시간
+  const holdFor = html => {
+    const n = html.replace(/<[^>]+>/g, '').replace(/\s/g, '').length;
+    return Math.min(HOLD_MAX, Math.max(HOLD_MIN, HOLD_BASE + n * HOLD_PER_CHAR));
+  };
 
-  const ORDER = ['101', '102', '103', '104', '105'];   // 입장 순서
+  /* ---------- 이사 경로 (지도 위 점) ----------
+     순서대로 하나씩 노란 불로 나타남. room: 미니게임 호실
+     time: 학교까지 통학 시간 (작은 글씨) / label: 동네·집 유형 — 직접 수정하세요
+     lat, lon: 실제 위치 (위도, 경도) */
+  const STOPS = [
+    { room: '101',     lat: 37.4825, lon: 126.9416, time: '도보 15분',  label: '봉천동 신축 원룸' },
+    { room: '102',     lat: 37.4842, lon: 126.9297, time: '버스 10분',  label: '신림동 원룸' },
+    { room: '103',     lat: 37.5028, lon: 126.9479, time: '버스 25분',  label: '상도동 옥탑방' },
+    { room: '104',     lat: 37.4703, lon: 126.9367, time: '버스 10분',  label: '신림 고시촌 고시원' },
+    { room: '105',     lat: 37.5503, lon: 126.9737, time: '지하철 1시간', label: '동자동 쪽방' }
+  ];
+  /* 고정 라벨 */
+  const PLACES = [
+    { text: '서울대', lat: 37.4600, lon: 126.9520 }
+  ];
+  /* map.png 가장자리에 해당하는 실제 위경도 (서울시 경계의 동서남북 끝)
+     map.png 를 서울 경계에 딱 맞게 잘랐다면 그대로 두면 됨 */
+  const GEO = { west: 126.7643, east: 127.1837, north: 37.7151, south: 37.4134 };
+  const DOT = 32;   // 점 지름(px)
+
+  const ORDER = STOPS.map(s => s.room);   // 입장 순서
 
   /* ---------- 진행 상황 저장 ---------- */
-  const KEY = 'pyeong-progress';
+  const KEY = 'pyeong-progress-map';
   const store = {
     get() { try { return parseInt(localStorage.getItem(KEY) || '0', 10) || 0; } catch (e) { return 0; } },
     set(v) { try { localStorage.setItem(KEY, String(v)); } catch (e) {} }
   };
   // chapter.html?reset 으로 처음부터 다시
   if (new URLSearchParams(location.search).has('reset')) store.set(0);
-  const progress = Math.min(store.get(), ORDER.length);
-  const nextRoom = ORDER[progress];        // 다 돌았으면 undefined
+  let progress = Math.min(store.get(), ORDER.length);
 
-  /* ---------- 다음 칸 활성화 ---------- */
-  document.querySelectorAll('.room').forEach(el => {
-    const no = el.dataset.room;
-    if (no !== nextRoom) { el.setAttribute('aria-disabled', 'true'); return; }
-    el.classList.add('active');
-    el.setAttribute('role', 'link');
-    el.setAttribute('tabindex', '0');
-    el.setAttribute('aria-label', `${no}호 입장`);
-    const enter = () => { store.set(progress + 1); location.href = `${no}.html`; };
-    el.addEventListener('click', enter);
-    el.addEventListener('keydown', e => { if (e.key === 'Enter') enter(); });
+  /* ---------- 지도에 점·라벨 배치 ---------- */
+  const mapEl = document.getElementById('map');
+  const pos = (lat, lon) => ({
+    x: (lon - GEO.west) / (GEO.east - GEO.west) * 100,
+    y: (GEO.north - lat) / (GEO.north - GEO.south) * 100
   });
+  mapEl.style.setProperty('--d', DOT + 'px');
+
+  const roomEls = STOPS.map(st => {
+    const p = pos(st.lat, st.lon);
+    const el = document.createElement('div');
+    el.className = 'stop';
+    el.dataset.room = st.room;
+    el.style.left = p.x + '%';
+    el.style.top  = p.y + '%';
+    el.innerHTML = `<span class="dot" style="--d:${DOT}px"></span>` +
+      `<span class="info" style="--d:${DOT}px"><small>${st.time}</small><b>${st.label}</b></span>`;
+    mapEl.appendChild(el);
+    return el;
+  });
+  PLACES.forEach(pl => {
+    const p = pos(pl.lat, pl.lon);
+    const el = document.createElement('span');
+    el.className = 'place';
+    el.textContent = pl.text;
+    el.style.left = `calc(${p.x}% + 14px)`;
+    el.style.top  = p.y + '%';
+    mapEl.appendChild(el);
+  });
+
+  function updateRooms() {
+    roomEls.forEach((el, i) => {
+      const dot = el.querySelector('.dot');
+      el.classList.toggle('passed', i < progress);
+      el.classList.toggle('active', i === progress);
+      if (i === progress) { dot.setAttribute('role', 'button'); dot.setAttribute('tabindex', '0'); }
+      else { dot.removeAttribute('role'); dot.removeAttribute('tabindex'); }
+    });
+  }
+  roomEls.forEach(el => {
+    const dot = el.querySelector('.dot');
+    const tryOpen = () => {
+      if (!el.classList.contains('active')) return;
+      const room = el.dataset.room;
+      if (!POPUPS[room]) {                 // 게임이 없는 점이면 바로 지나감
+        progress = Math.min(ORDER.indexOf(room) + 1, ORDER.length);
+        store.set(progress);
+        document.getElementById('rooms').classList.add('quick');
+        updateRooms();
+        return;
+      }
+      openPopup(room);
+    };
+    dot.addEventListener('click', tryOpen);
+    dot.addEventListener('keydown', e => { if (e.key === 'Enter') tryOpen(); });
+  });
+
+  /* =========================================================
+     배치 팝업 + 미니게임
+     ========================================================= */
+
+  /* 호실별 팝업 크기 (1728x1117 기준, 면적이 순차적으로 줄어듦)
+     bath: 왼쪽 아래 화장실(배치 불가 영역) — w, h, 문 위치(doorTop, doorBottom: 화장실 위쪽 기준) */
+  //  바닥 크기 = (w - 577) x (h - 150)   ※ 상단 바(52) 포함
+  //  101: 1151x967 → 102: 843x824 → 103: 603x674 → 104: 433x534 → 105: 320x430 (가구 1개 정도)
+  //  bath : 화장실 (없으면 null — 105호는 쪽방이라 화장실 없음)
+  //  windows: 바깥벽 창문 [벽(top/right/left/bottom), 시작 비율, 끝 비율]
+  const POPUPS = {
+    '101': { w: 1728, h: 1117, bath: { w: 370, h: 440 },
+             windows: [['top', .12, .42], ['top', .55, .85], ['right', .18, .55]] },
+    '102': { w: 1420, h: 974,  bath: { w: 280, h: 335 },
+             windows: [['top', .2, .75], ['right', .22, .55]] },
+    '103': { w: 1180, h: 824,  bath: { w: 205, h: 250 },
+             windows: [['top', .28, .78]] },
+    '104': { w: 1010, h: 684,  bath: { w: 150, h: 185 },
+             windows: [] },                       // 고시원: 창문 없음
+    '105': { w: 897,  h: 580,  bath: null,
+             windows: [] }                        // 쪽방: 창문 없음
+  };
+  // 화장실 문 위치 (화장실 높이 대비 비율)
+  const DOOR = { top: 0.18, bottom: 0.48 };
+  const WALL_IN   = 8;     // 화장실 칸막이벽 두께
+  const WIN_D     = 18;    // 창문 두께 (방 안쪽 벽면에서 안으로)
+
+  /* 팝업 내부 레이아웃 — 오른쪽 패널 폭, 버튼 비율은 모든 호실에서 동일 */
+  const BAR_H = 52;        // 상단 흰색 바 높이
+  const PAD = { t: BAR_H + 36, r: 58, b: 62, l: 47 };   // t: 바 아래 여백 포함
+  const COL_GAP   = 40;    // 바닥 ↔ 패널
+  const PANEL_W   = 432;   // 오른쪽 사각형 폭 (Figma 2x 기준 864px)
+  const BTN_H     = 89;
+  const BTN_GAP   = 22;    // 버튼 사이
+  const BTN_TOP   = 36;    // 패널 ↔ 버튼
+
+  /* 사물 png */
+  const ITEM_SRC   = i => `item${i}.png`;   // item1.png, item2.png ...
+  const ITEM_MAX   = 100;                     // 탐색 상한
+  const ITEM_EXCLUDE = [7];                     // 게임에서 뺄 가구 번호 (예: [7] 빨래 건조대)
+  /* 가구 이름 (오른쪽 목록에서 마우스를 올리면 표시) — 직접 수정하세요 */
+  const ITEM_NAMES = {
+    1: '싱글침대',
+    2: '책상',
+    3: '의자',
+    4: '행거',
+    5: '소형 냉장고',
+    6: '전자레인지',
+    7: '빨래 건조대',
+    8: '화분',
+    9: '협탁'
+  };
+  const ITEM_SCALE = 1;    // 전체 배율. png 1px = 디자인 1px. 2배(@2x)로 만들었다면 0.5
+
+  /* 가구별 배율 — 전체 배율(ITEM_SCALE)에 곱해짐. 적지 않은 번호는 1 */
+  const ITEM_SCALES = {
+    1: 1.2,     // 싱글침대
+    2: 1.2,     // 책상
+    3: 1,     // 의자
+    4: 0.5,     // 행거
+    5: 0.4,     // 소형 냉장고
+    6: 0.5,     // 전자레인지
+    7: 1,     // 빨래 건조대
+    8: 0.5,      // 화분
+    9: 0.4     // 협탁
+  };
+  const ALPHA_MIN  = 20;   // 이 값 이상인 픽셀만 '물체'로 인식 (0~255)
+  const STEP       = 2;
+  const THUMB      = 200;  // 아이템 창 썸네일 크기(긴 변, px) — 모든 가구 동일
+  const SLOT_PAD   = 28;   // 썸네일 위아래 여백
+
+  /* 아이템 창 썸네일 개별 배율 — THUMB에 곱해짐 (바닥에 놓을 때 크기와는 무관). 적지 않은 번호는 1 */
+  const THUMB_SCALES = {
+    1: 1.1,     // 싱글침대
+    2: 1.1,     // 책상
+    3: 0.8,     // 의자
+    4: 1.2,     // 행거
+    5: 0.8,     // 소형 냉장고
+    6: 0.9,     // 전자레인지
+    7: 1,     // 빨래 건조대
+    8: 0.9,      // 화분
+    9: 0.8      // 협탁
+  };
+
+  /* '나'가 설 자리 — 배치 후 이 크기 이상의 빈 공간이 바닥 어딘가에 남아야 함 */
+  const STAND      = 120;  // 빈 정사각형 한 변(px)
+  const STAND_CELL = 4;    // 빈 공간 검사 격자(px)
+  const ALERT_MSG  = '내가 설 자리가 없다.<br>가구를 다시 배치해 보자.';    // 충돌 검사 간격(px). 작을수록 정밀, 느림
+
+  const layer   = document.getElementById('popupLayer');
+  const popup   = document.getElementById('popup');
+  const floor   = document.getElementById('floor');
+  const panel   = document.getElementById('panel');
+  const btnRetry = document.getElementById('btnRetry');
+  const btnDone  = document.getElementById('btnDone');
+
+  let currentRoom = null;
+  let FW = 0, FH = 0;                      // 바닥 크기
+  let blocks = [];                         // 배치 불가 영역들 (바닥 좌표) — 화장실, 창문
+  let planInfo = { bath: null, windows: [] };   // 멘트 조건 판단용
+  const items = [];                        // { id, src, w, h, mask, trim, placed, x, y, el, gone }
+
+  /* 한 번 버린 물건은 다음 단계 인벤토리에 나오지 않음 (버린 순서대로 저장) */
+  const DROP_KEY = 'pyeong-dropped';
+  const droppedStore = {
+    get() { try { return JSON.parse(localStorage.getItem(DROP_KEY) || '[]'); } catch (e) { return []; } },
+    set(v) { try { localStorage.setItem(DROP_KEY, JSON.stringify(v)); } catch (e) {} }
+  };
+  if (new URLSearchParams(location.search).has('reset')) droppedStore.set([]);
+  const avail = () => items.filter(i => !i.gone);    // 이번 단계에 쓸 수 있는 물건
+
+  /* 마지막 단계의 '버린 물건' 맨 아래에 붙는 학교 */
+  const SCHOOL = { src: 'school.png', name: '학교' };
+  let schoolItem = null;
+
+  /* ---------- png 불러오기 + 알파 마스크 ---------- */
+  function loadImage(src) {
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = rej;
+      img.src = src;
+    });
+  }
+
+  function buildMask(img, w, h) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    let data;
+    try {
+      data = ctx.getImageData(0, 0, w, h).data;
+    } catch (e) {
+      // file:// 로 열면 브라우저 보안상 픽셀을 읽을 수 없음 → 사각형 범위로 대체
+      console.warn('[평] 픽셀 판정 불가 (로컬 서버에서 실행하세요). 사각형 범위로 판정합니다.');
+      return { mask: null, trim: { x0: 0, y0: 0, x1: w, y1: h } };
+    }
+    const mask = new Uint8Array(w * h);
+    let x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] >= ALPHA_MIN) {
+          mask[y * w + x] = 1;
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < x0) { x0 = 0; y0 = 0; x1 = 0; y1 = 0; }    // 완전히 투명
+    else { x1 += 1; y1 += 1; }
+    return { mask, trim: { x0, y0, x1, y1 } };
+  }
+
+  const itemsReady = (async () => {
+    let miss = 0;
+    for (let i = 1; i <= ITEM_MAX; i++) {
+      if (ITEM_EXCLUDE.includes(i)) continue;          // 제외한 번호는 건너뜀
+      let img;
+      try { img = await loadImage(ITEM_SRC(i)); miss = 0; }
+      catch (e) { if (++miss >= 3) break; continue; }  // 빈 번호가 3개 연속이면 끝
+      const k = ITEM_SCALE * (ITEM_SCALES[i] ?? 1);
+      const w = Math.max(1, Math.round(img.naturalWidth * k));
+      const h = Math.max(1, Math.round(img.naturalHeight * k));
+      const { mask, trim } = buildMask(img, w, h);
+      const it = { id: i, src: img.src, w0: w, h0: h, rots: [{ w, h, mask, trim }],
+                   rot: 0, w, h, mask, trim, placed: false, x: 0, y: 0, el: null };
+      items.push(it);
+    }
+    // 학교 이미지 (목록 표시용)
+    try {
+      const img = await loadImage(SCHOOL.src);
+      const w = img.naturalWidth, h = img.naturalHeight;
+      schoolItem = { id: 'school', src: img.src, w0: w, h0: h, rots: [{ w, h, mask: null, trim: { x0: 0, y0: 0, x1: w, y1: h } }] };
+    } catch (e) {}
+  })();
+
+  /* ---------- 회전 (90° 단위) — 마스크도 함께 회전 ---------- */
+  function rotData(it, r) {                 // r: 0~3 (×90°, 시계 방향)
+    if (it.rots[r]) return it.rots[r];
+    const prev = rotData(it, (r + 3) % 4);  // 직전 각도에서 90° 더 돌림
+    const { w, h, mask } = prev;
+    const nw = h, nh = w;
+    let nmask = null, trim = { x0: 0, y0: 0, x1: nw, y1: nh };
+    if (mask) {
+      nmask = new Uint8Array(nw * nh);
+      let x0 = nw, y0 = nh, x1 = 0, y1 = 0;
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++)
+          if (mask[y * w + x]) {
+            const X = h - 1 - y, Y = x;
+            nmask[Y * nw + X] = 1;
+            if (X < x0) x0 = X; if (X > x1) x1 = X;
+            if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
+          }
+      trim = x1 < x0 ? { x0: 0, y0: 0, x1: 0, y1: 0 } : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+    }
+    return (it.rots[r] = { w: nw, h: nh, mask: nmask, trim });
+  }
+  function setRot(it, r) {
+    const d = rotData(it, r);
+    it.rot = r; it.w = d.w; it.h = d.h; it.mask = d.mask; it.trim = d.trim;
+  }
+  // 회전된 이미지를 바운딩 박스(it.x, it.y, it.w, it.h)에 맞춰 그림
+  function drawRotated(el, it, x, y) {
+    setBox(el, x + (it.w - it.w0) / 2, y + (it.h - it.h0) / 2, it.w0, it.h0);
+    el.style.transform = it.rot ? `rotate(${it.rot * 90}deg)` : '';
+  }
+
+  /* ---------- 충돌 판정 ---------- */
+  const solid = (it, lx, ly) => it.mask ? it.mask[ly * it.w + lx] === 1 : true;
+
+  function hitItem(a, ax, ay, b, bx, by, step = STEP) {
+    const ix0 = Math.max(ax + a.trim.x0, bx + b.trim.x0);
+    const iy0 = Math.max(ay + a.trim.y0, by + b.trim.y0);
+    const ix1 = Math.min(ax + a.trim.x1, bx + b.trim.x1);
+    const iy1 = Math.min(ay + a.trim.y1, by + b.trim.y1);
+    if (ix0 >= ix1 || iy0 >= iy1) return false;
+    for (let y = iy0; y < iy1; y += step)
+      for (let x = ix0; x < ix1; x += step)
+        if (solid(a, x - ax, y - ay) && solid(b, x - bx, y - by)) return true;
+    return false;
+  }
+
+  function hitRect(a, ax, ay, r, step = STEP) {
+    const ix0 = Math.max(ax + a.trim.x0, r.x);
+    const iy0 = Math.max(ay + a.trim.y0, r.y);
+    const ix1 = Math.min(ax + a.trim.x1, r.x + r.w);
+    const iy1 = Math.min(ay + a.trim.y1, r.y + r.h);
+    if (ix0 >= ix1 || iy0 >= iy1) return false;
+    for (let y = iy0; y < iy1; y += step)
+      for (let x = ix0; x < ix1; x += step)
+        if (solid(a, x - ax, y - ay)) return true;
+    return false;
+  }
+
+  function canPlace(it, x, y, step = STEP) {
+    const t = it.trim;
+    if (x + t.x0 < 0 || y + t.y0 < 0 || x + t.x1 > FW || y + t.y1 > FH) return false;
+    for (const b of blocks) if (hitRect(it, x, y, b, step)) return false;
+    for (const o of items)
+      if (o !== it && o.placed && hitItem(it, x, y, o, o.x, o.y, step)) return false;
+    return true;
+  }
+
+  // (x, y) 가까운 곳부터 둘레를 넓혀 가며 놓을 수 있는 자리 찾기 — 없으면 null
+  const SEARCH_STEP = 6;     // 탐색 간격(px)
+  function findSpot(it, x, y, radius) {
+    if (canPlace(it, x, y)) return { x, y };
+    const n = Math.ceil(radius / SEARCH_STEP);
+    const cand = [];
+    for (let j = -n; j <= n; j++)
+      for (let i = -n; i <= n; i++) {
+        if (!i && !j) continue;
+        const d = i * i + j * j;
+        if (d <= n * n) cand.push([d, x + i * SEARCH_STEP, y + j * SEARCH_STEP]);
+      }
+    cand.sort((a, b) => a[0] - b[0]);
+    for (const [, cx, cy] of cand) {
+      if (!canPlace(it, cx, cy, 4)) continue;        // 빠른 검사
+      if (canPlace(it, cx, cy)) return { x: cx, y: cy };   // 정밀 검사
+    }
+    return null;
+  }
+
+  /* ---------- 팝업 레이아웃 ---------- */
+  function setBox(el, x, y, w, h) {
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    el.style.width = w + 'px'; el.style.height = h + 'px';
+  }
+
+  function layout(no) {
+    const P = POPUPS[no];
+    setBox(popup, (W - P.w) / 2, (H - P.h) / 2, P.w, P.h);
+    setBox(document.getElementById('topbar'), 0, 0, P.w, BAR_H);
+
+    // 바닥
+    FW = P.w - PAD.l - PAD.r - COL_GAP - PANEL_W;
+    FH = P.h - PAD.t - PAD.b;
+    setBox(floor, PAD.l, PAD.t, FW, FH);
+
+    // 오른쪽 패널 + 버튼 (폭·비율 고정)
+    const px = PAD.l + FW + COL_GAP;
+    const panelH = FH - BTN_TOP - BTN_H;
+    setBox(panel, px, PAD.t, PANEL_W, panelH);
+    const bw = (PANEL_W - BTN_GAP) / 2;
+    const by = PAD.t + panelH + BTN_TOP;
+    setBox(btnRetry, px, by, bw, BTN_H);
+    setBox(btnDone, px + bw + BTN_GAP, by, bw, BTN_H);
+
+    drawPlan(P);
+  }
+
+  /* ---------- 원룸 평면도 그리기 ---------- */
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS(SVGNS, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    return el;
+  }
+  function box(cls, x, y, w, h, parent) {
+    const d = document.createElement('div');
+    d.className = cls;
+    setBox(d, x, y, w, h);
+    parent.appendChild(d);
+    return d;
+  }
+
+  function drawPlan(P) {
+    // 이전 평면도 지우기 (배치된 가구는 유지)
+    floor.querySelectorAll('.plan, .plan-svg, .wall').forEach(e => e.remove());
+    blocks = [];
+    planInfo = { bath: null, windows: [] };
+
+    const frag = document.createDocumentFragment();   // 바닥 안쪽 요소 (가구보다 아래)
+    const svg = svgEl('svg', { class: 'plan-svg', width: FW, height: FH, viewBox: `0 0 ${FW} ${FH}` });
+    const thin  = { fill: 'none', stroke: '#000', 'stroke-width': 1.6 };
+    const thick = { stroke: '#000', 'stroke-width': 2.4, 'stroke-linecap': 'butt' };
+
+    /* 화장실 — 왼쪽 아래, 칸막이벽 + 안쪽으로 열리는 문 */
+    if (P.bath) {
+      const bw = P.bath.w, bh = P.bath.h, top = FH - bh;
+      const dT = Math.round(bh * DOOR.top), dB = Math.round(bh * DOOR.bottom), dw = dB - dT;
+      box('plan wet', 0, top, bw, bh, frag);
+      // 칸막이벽
+      box('wall', 0, top - WALL_IN, bw + WALL_IN, WALL_IN, frag);            // 윗벽
+      box('wall', bw, top, WALL_IN, dT, frag);                                // 오른쪽 벽 (문 위)
+      box('wall', bw, top + dB, WALL_IN, bh - dB, frag);                      // 오른쪽 벽 (문 아래)
+      // 문짝 + 열리는 궤적 (화장실 안쪽으로)
+      const hx = bw, hy = top + dT;
+      svg.appendChild(svgEl('line', { x1: hx, y1: hy, x2: hx - dw, y2: hy, ...thick }));
+      svg.appendChild(svgEl('path', { d: `M${hx - dw},${hy} A${dw},${dw} 0 0 0 ${hx},${hy + dw}`, ...thin }));
+      // 변기 (위에서 본 모양 — 물탱크 + 변기통, 흰 칠·얇은 검정 획) : 왼쪽 벽에 붙여 아래쪽에
+      const k = 1;                                             // 변기 크기 고정 (화장실 크기와 무관)
+      const tw = 32 * k, th = 82 * k;                          // 물탱크
+      const brx = 38 * k, bry = 31 * k;                        // 변기통
+      const tx = 6, cy = top + bh * 0.72;
+      const bcx = tx + tw + brx - 8 * k;
+      const line = { fill: '#fff', stroke: '#000', 'stroke-width': 1.2 };
+      svg.appendChild(svgEl('ellipse', { cx: bcx, cy, rx: brx, ry: bry, ...line }));
+      svg.appendChild(svgEl('ellipse', { cx: bcx + 3 * k, cy, rx: brx * 0.66, ry: bry * 0.62, ...line }));
+      svg.appendChild(svgEl('rect', { x: tx, y: cy - th / 2, width: tw, height: th, rx: 4 * k, ...line }));
+      blocks.push({ x: 0, y: top - WALL_IN, w: bw + WALL_IN, h: bh + WALL_IN });
+      planInfo.bath = { x: 0, y: top - WALL_IN, w: bw + WALL_IN, h: bh + WALL_IN };
+    }
+
+    /* 창문 — 방 안쪽 벽면을 따라 (가구 배치 불가) */
+    (P.windows || []).forEach(([side, a, b]) => {
+      const horiz = side === 'top' || side === 'bottom';
+      const len = horiz ? FW : FH;
+      const p0 = Math.round(len * a), p1 = Math.round(len * b);
+      let x, y, w, h;
+      if (side === 'top')    { x = p0;         y = 0;          w = p1 - p0; h = WIN_D; }
+      if (side === 'bottom') { x = p0;         y = FH - WIN_D; w = p1 - p0; h = WIN_D; }
+      if (side === 'left')   { x = 0;          y = p0;         w = WIN_D;   h = p1 - p0; }
+      if (side === 'right')  { x = FW - WIN_D; y = p0;         w = WIN_D;   h = p1 - p0; }
+      box(`plan opening window ${horiz ? 'h' : 'v'} ${side}`, x, y, w, h, frag);
+      blocks.push({ x, y, w, h });
+      planInfo.windows.push({ x, y, w, h });
+    });
+
+    frag.appendChild(svg);
+    floor.prepend(frag);
+  }
+
+  /* ---------- 사물 목록 / 배치 그리기 ---------- */
+  function renderPanel() {
+    panel.innerHTML = '';
+    const rest = avail().filter(it => !it.placed);
+    if (!items.length) {
+      panel.innerHTML = '<p class="panel-empty">item1.png, item2.png …<br>파일을 같은 폴더에 넣어 주세요.</p>';
+      return;
+    }
+    rest.forEach(it => {
+      const slot = document.createElement('div');
+      slot.className = 'slot';
+      const img = document.createElement('img');
+      img.src = it.src;
+      img.alt = '';
+      img.draggable = false;
+      // 목록에서는 모두 같은 크기 상자(THUMB)에 맞춰 확대·축소 — 비율은 유지
+      const tb = THUMB * (THUMB_SCALES[it.id] ?? 1);
+      const f = Math.min(tb / it.w, tb / it.h);
+      img.style.width  = Math.round(it.w * f) + 'px';
+      img.style.height = Math.round(it.h * f) + 'px';
+      slot.style.height = (Math.max(THUMB, Math.round(it.h * f)) + SLOT_PAD * 2) + 'px';
+      img.addEventListener('pointerdown', e => { hideTip(); startDrag(e, it, img); });
+      img.addEventListener('pointerenter', e => showTip(e, it));
+      img.addEventListener('pointermove', e => showTip(e, it));
+      img.addEventListener('pointerleave', hideTip);
+      slot.appendChild(img);
+      panel.appendChild(slot);
+    });
+  }
+
+  function placeEl(it) {
+    if (!it.el) {
+      const img = document.createElement('img');
+      img.className = 'placed';
+      img.src = it.src;
+      img.alt = '';
+      img.draggable = false;
+      img.addEventListener('pointerdown', e => startDrag(e, it, img));
+      it.el = img;
+    }
+    drawRotated(it.el, it, it.x, it.y);
+    floor.appendChild(it.el);
+  }
+
+  function unplace(it) {
+    it.placed = false;
+    if (it.el) { it.el.remove(); it.el = null; }
+    if (selected === it) hideCtrl();
+    setRot(it, 0);                          // 인벤토리로 돌아가면 회전 초기화
+  }
+
+  /* ---------- 선택한 가구 아래 버튼: 왼쪽 삭제(X) · 오른쪽 회전 ---------- */
+  const CTRL_SIZE = 44;   // 정사각형 한 칸 크기
+  const CTRL_GAP  = 14;   // 가구 아래 간격
+  const ctrl = document.createElement('div');
+  ctrl.className = 'ctrl';
+  ctrl.innerHTML =
+    '<button type="button" class="ctrl-del" aria-label="삭제"></button>' +
+    '<button type="button" class="ctrl-rot" aria-label="회전">' +
+      '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' +
+        '<path d="M19 12a7 7 0 1 1-2.05-4.95" fill="none" stroke="#000" stroke-width="1.6"/>' +
+        '<path d="M17.6 3.4v4.2h-4.2" fill="none" stroke="#000" stroke-width="1.6"/>' +
+      '</svg></button>';
+  popup.appendChild(ctrl);
+  let selected = null;
+  let flashing = false;
+  const FLASH_MS = 600;   // 회전 불가 시 빨간 표시 시간
+
+  function showCtrl(it) {
+    selected = it;
+    const cw = CTRL_SIZE * 2, ch = CTRL_SIZE;
+    let x = PAD.l + it.x + it.w / 2 - cw / 2;
+    let y = PAD.t + it.y + it.h + CTRL_GAP;
+    const pw = parseFloat(popup.style.width), ph = parseFloat(popup.style.height);
+    if (y + ch > ph - 6) y = PAD.t + it.y - CTRL_GAP - ch;         // 아래 공간이 없으면 위로
+    x = Math.min(Math.max(x, 6), pw - cw - 6);
+    setBox(ctrl, x, y, cw, ch);
+    ctrl.classList.add('show');
+  }
+  function hideCtrl() {
+    selected = null;
+    ctrl.classList.remove('show');
+  }
+
+  ctrl.querySelector('.ctrl-del').addEventListener('click', () => {
+    if (!selected) return;
+    unplace(selected);
+    renderPanel();
+  });
+  ctrl.querySelector('.ctrl-rot').addEventListener('click', () => {
+    const it = selected;
+    if (!it) return;
+    if (flashing) return;
+    const old = { r: it.rot, x: it.x, y: it.y };
+    const cx = it.x + it.w / 2, cy = it.y + it.h / 2;          // 중심 기준 회전
+    it.placed = false;
+    setRot(it, (it.rot + 1) % 4);
+    const nx = Math.round(cx - it.w / 2), ny = Math.round(cy - it.h / 2);
+    // 돌린 뒤의 규격이 들어갈 자리를 근처에서 찾음 (벽에 붙어 있어도 안쪽으로 밀어서 회전)
+    const spot = findSpot(it, nx, ny, Math.max(it.w, it.h));
+    if (spot) {
+      it.x = spot.x; it.y = spot.y;
+      it.placed = true;
+      placeEl(it);
+      showCtrl(it);
+      return;
+    }
+    // 들어갈 자리가 없음 → 돌린 모양을 빨갛게 잠깐 보여주고 원래대로
+    playBump();
+    const ghost = document.createElement('img');
+    ghost.className = 'ghost invalid';
+    ghost.src = it.src;
+    drawRotated(ghost, it, nx, ny);
+    floor.appendChild(ghost);
+    setRot(it, old.r);
+    it.x = old.x; it.y = old.y; it.placed = true;
+    it.el.classList.add('lifted');
+    flashing = true;
+    ctrl.classList.remove('show');                              // 빨간 표시 동안 버튼 숨김
+    setTimeout(() => {
+      ghost.remove();
+      if (it.el) it.el.classList.remove('lifted');
+      flashing = false;
+      if (selected === it && it.placed) showCtrl(it);
+    }, FLASH_MS);
+  });
+
+  // 버튼·선택한 가구 밖을 누르면 선택 해제
+  addEventListener('pointerdown', e => {
+    if (!selected) return;
+    if (e.target.closest('.ctrl')) return;
+    hideCtrl();
+  }, true);
+
+  /* ---------- 이름 툴팁 (드래그 중엔 숨김) ---------- */
+  const tip = document.createElement('div');
+  tip.className = 'tip';
+  const stage = popup.parentElement;
+  document.body.appendChild(tip);             // 화면 기준 — 게임 창·결과 화면 어디서나 표시
+
+  function showTip(e, it) {
+    if (drag) return;
+    const name = it.id === 'school' ? SCHOOL.name : (ITEM_NAMES[it.id] || `item${it.id}`);
+    tip.textContent = name;
+    const s = scale();
+    tip.style.left = (e.clientX + 18 * s) + 'px';
+    tip.style.top  = (e.clientY + 22 * s) + 'px';
+    tip.classList.add('show');
+  }
+  function hideTip() { tip.classList.remove('show'); }
+
+  /* ---------- 드래그 ---------- */
+  const scale = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--s')) || 1;
+  let drag = null;
+
+  function startDrag(e, it, srcEl) {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    const s = scale();
+    const r = srcEl.getBoundingClientRect();
+    // 원본 크기 기준으로 잡은 위치 환산 (패널 썸네일은 축소돼 있을 수 있음)
+    const k = it.w / (r.width / s);
+    const gx = (e.clientX - r.left) / s * k;
+    const gy = (e.clientY - r.top) / s * k;
+
+    const ghost = document.createElement('img');
+    ghost.className = 'ghost';
+    ghost.src = it.src;
+    ghost.style.width = it.w0 + 'px';
+    ghost.style.height = it.h0 + 'px';
+    if (it.rot) ghost.style.transform = `rotate(${it.rot * 90}deg)`;
+    popup.appendChild(ghost);
+    hideCtrl();
+
+    const wasPlaced = it.placed;
+    if (wasPlaced) { it.placed = false; it.el.classList.add('lifted'); }
+
+    drag = { it, ghost, gx, gy, wasPlaced, ox: it.x, oy: it.y, fx: 0, fy: 0, inside: false, ok: false,
+             sx: e.clientX, sy: e.clientY, moved: false };
+    moveDrag(e);
+    addEventListener('pointermove', moveDrag);
+    addEventListener('pointerup', endDrag);
+    addEventListener('pointercancel', endDrag);
+  }
+
+  function moveDrag(e) {
+    if (!drag) return;
+    const s = scale();
+    const pr = popup.getBoundingClientRect();
+    const px = (e.clientX - pr.left) / s, py = (e.clientY - pr.top) / s;
+    const gx = px - drag.gx, gy = py - drag.gy;
+    drag.ghost.style.left = (gx + (drag.it.w - drag.it.w0) / 2) + 'px';
+    drag.ghost.style.top  = (gy + (drag.it.h - drag.it.h0) / 2) + 'px';
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) drag.moved = true;
+
+    // 바닥 좌표
+    const fx = Math.round(gx - PAD.l), fy = Math.round(gy - PAD.t);
+    const lx = px - PAD.l, ly = py - PAD.t;
+    drag.inside = lx >= 0 && ly >= 0 && lx <= FW && ly <= FH;
+    drag.fx = fx; drag.fy = fy;
+    drag.ok = drag.inside && canPlace(drag.it, fx, fy);
+    drag.ghost.classList.toggle('invalid', drag.inside && !drag.ok);
+    drag.ghost.classList.toggle('outside', !drag.inside);
+  }
+
+  function endDrag() {
+    if (!drag) return;
+    removeEventListener('pointermove', moveDrag);
+    removeEventListener('pointerup', endDrag);
+    removeEventListener('pointercancel', endDrag);
+    const { it, ghost, wasPlaced, ox, oy, fx, fy, inside, ok } = drag;
+    ghost.remove();
+    if (it.el) it.el.classList.remove('lifted');
+
+    if (wasPlaced && !drag.moved) {     // 제자리 클릭 → 선택 (회전·삭제 버튼)
+      it.placed = true; it.x = ox; it.y = oy;
+      placeEl(it);
+      drag = null;
+      showCtrl(it);
+      return;
+    }
+    if (inside && ok) {                 // 빈 자리 → 배치
+      it.placed = true; it.x = fx; it.y = fy;
+      placeEl(it);
+      showCtrl(it);                    // 내려놓으면 바로 회전·삭제 버튼 표시
+    } else if (inside && wasPlaced) {   // 겹침 → 원래 자리로
+      playBump();
+      it.placed = true; it.x = ox; it.y = oy;
+      placeEl(it);
+    } else {                            // 바닥 밖 / 처음부터 겹침 → 목록으로
+      if (inside) playBump();
+      unplace(it);
+    }
+    drag = null;
+    renderPanel();
+  }
+
+  /* ---------- '나'가 설 자리 검사 ---------- */
+  // 바닥을 STAND_CELL 격자로 나눠 가구·화장실이 차지한 칸을 표시한 뒤,
+  // STAND x STAND 크기의 완전히 빈 정사각형이 하나라도 있는지 누적합으로 확인
+  // 바닥 점유 격자: 0 빈칸, 1 가구, 2 화장실·창문
+  function buildOcc() {
+    const C = STAND_CELL;
+    const gw = Math.floor(FW / C), gh = Math.floor(FH / C);
+    const occ = new Uint8Array(gw * gh);
+    let val = 2;
+
+    const mark = (x0, y0, x1, y1, test) => {
+      const cx0 = Math.max(0, Math.floor(x0 / C)), cy0 = Math.max(0, Math.floor(y0 / C));
+      const cx1 = Math.min(gw, Math.ceil(x1 / C)),  cy1 = Math.min(gh, Math.ceil(y1 / C));
+      for (let cy = cy0; cy < cy1; cy++)
+        for (let cx = cx0; cx < cx1; cx++) {
+          if (occ[cy * gw + cx]) continue;
+          if (!test || test(cx * C, cy * C)) occ[cy * gw + cx] = val;
+        }
+    };
+
+    blocks.forEach(b => mark(b.x, b.y, b.x + b.w, b.y + b.h));
+    val = 1;
+    items.filter(i => i.placed).forEach(it => {
+      const t = it.trim;
+      mark(it.x + t.x0, it.y + t.y0, it.x + t.x1, it.y + t.y1, (fx, fy) => {
+        if (!it.mask) return true;
+        // 칸 안에 물체 픽셀이 하나라도 있으면 차지한 것으로
+        for (let y = fy; y < fy + C; y++)
+          for (let x = fx; x < fx + C; x++) {
+            const lx = x - it.x, ly = y - it.y;
+            if (lx >= 0 && ly >= 0 && lx < it.w && ly < it.h && it.mask[ly * it.w + lx]) return true;
+          }
+        return false;
+      });
+    });
+    return { occ, gw, gh, C };
+  }
+
+  // 가장 큰 빈 정사각형의 한 변(px)
+  function largestEmptySquare(g) {
+    const { occ, gw, gh, C } = g;
+    let best = 0;
+    const prev = new Int32Array(gw), cur = new Int32Array(gw);
+    for (let y = 0; y < gh; y++) {
+      for (let x = 0; x < gw; x++) {
+        if (occ[y * gw + x]) { cur[x] = 0; continue; }
+        cur[x] = (x && y) ? Math.min(prev[x], cur[x - 1], prev[x - 1]) + 1 : 1;
+        if (cur[x] > best) best = cur[x];
+      }
+      prev.set(cur);
+    }
+    return best * C;
+  }
+
+  function hasStandingSpace() {
+    const g = buildOcc();
+    const { occ, gw, gh, C } = g;
+    const k = Math.ceil(STAND / C);
+    if (gw < k || gh < k) return false;
+
+    // 2차원 누적합
+    const W1 = gw + 1;
+    const sum = new Int32Array(W1 * (gh + 1));
+    for (let y = 0; y < gh; y++)
+      for (let x = 0; x < gw; x++)
+        sum[(y + 1) * W1 + x + 1] = (occ[y * gw + x] ? 1 : 0)
+          + sum[y * W1 + x + 1] + sum[(y + 1) * W1 + x] - sum[y * W1 + x];
+
+    for (let y = 0; y + k <= gh; y++)
+      for (let x = 0; x + k <= gw; x++) {
+        const n = sum[(y + k) * W1 + x + k] - sum[y * W1 + x + k] - sum[(y + k) * W1 + x] + sum[y * W1 + x];
+        if (n === 0) return true;
+      }
+    return false;
+  }
+
+  /* ---------- 경고 팝업 ---------- */
+  const alertLayer = document.getElementById('alertLayer');
+  document.getElementById('alertMsg').innerHTML = ALERT_MSG;
+  function openAlert()  { alertLayer.classList.add('open');    alertLayer.setAttribute('aria-hidden', 'false'); }
+  function closeAlert() { alertLayer.classList.remove('open'); alertLayer.setAttribute('aria-hidden', 'true'); }
+  document.getElementById('alertOk').addEventListener('click', closeAlert);
+
+  /* ---------- 겹쳤을 때 소리 (배치 거부 시에만) ----------
+     BUMP_SOUND 에 파일 경로(예: 'bump.mp3')를 넣으면 그 파일을 재생, 비워두면 직접 합성한 '툭' 소리 */
+  const BUMP_SOUND  = '';
+  const BUMP_VOLUME = 0.5;   // 0 ~ 1
+  let audioCtx = null;
+
+  function playBump() {
+    if (BUMP_SOUND) {
+      try { const a = new Audio(BUMP_SOUND); a.volume = BUMP_VOLUME; a.play().catch(() => {}); } catch (e) {}
+      return;
+    }
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const ac = audioCtx, t = ac.currentTime + 0.01;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(220, t);
+      o.frequency.exponentialRampToValueAtTime(90, t + 0.12);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(BUMP_VOLUME, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      o.connect(g).connect(ac.destination);
+      o.start(t); o.stop(t + 0.18);
+    } catch (e) {}
+  }
+
+  /* ---------- 열기 / 닫기 / 버튼 ---------- */
+  async function openPopup(no) {
+    currentRoom = no;
+    await itemsReady;
+    items.forEach(unplace);
+    const gone = new Set(droppedStore.get());
+    items.forEach(it => { it.gone = gone.has(it.id); });
+    layout(no);
+    renderPanel();
+    panel.scrollTop = 0;
+    layer.classList.add('open');
+    layer.setAttribute('aria-hidden', 'false');
+  }
+
+  function closePopup() {
+    hideTip();
+    hideCtrl();
+    layer.classList.remove('open');
+    layer.setAttribute('aria-hidden', 'true');
+    currentRoom = null;
+  }
+
+  document.getElementById('btnClose').addEventListener('click', () => { if (!drag) closePopup(); });
+
+  /* ---------- 상단 바를 잡고 창 옮기기 (화면 밖으로는 못 나감) ---------- */
+  const topbar = document.getElementById('topbar');
+  let winDrag = null;
+
+  topbar.addEventListener('pointerdown', e => {
+    if (e.target.closest('.close') || (e.button !== undefined && e.button !== 0)) return;
+    e.preventDefault();
+    const s = scale();
+    winDrag = {
+      sx: e.clientX, sy: e.clientY,
+      x0: parseFloat(popup.style.left), y0: parseFloat(popup.style.top),
+      w: parseFloat(popup.style.width), h: parseFloat(popup.style.height), s
+    };
+    topbar.classList.add('moving');
+    hideTip();
+    addEventListener('pointermove', moveWin);
+    addEventListener('pointerup', endWin);
+    addEventListener('pointercancel', endWin);
+  });
+
+  function moveWin(e) {
+    if (!winDrag) return;
+    const d = winDrag, s = d.s;
+    // 화면(브라우저 창) 경계를 스테이지 좌표로 환산
+    const sr = stage.getBoundingClientRect();
+    const minX = (0 - sr.left) / s,           minY = (0 - sr.top) / s;
+    const maxX = (innerWidth - sr.left) / s - d.w, maxY = (innerHeight - sr.top) / s - d.h;
+    let x = d.x0 + (e.clientX - d.sx) / s;
+    let y = d.y0 + (e.clientY - d.sy) / s;
+    x = Math.min(Math.max(x, minX), Math.max(minX, maxX));
+    y = Math.min(Math.max(y, minY), Math.max(minY, maxY));
+    popup.style.left = x + 'px';
+    popup.style.top  = y + 'px';
+  }
+
+  function endWin() {
+    winDrag = null;
+    topbar.classList.remove('moving');
+    removeEventListener('pointermove', moveWin);
+    removeEventListener('pointerup', endWin);
+    removeEventListener('pointercancel', endWin);
+  }
+
+  btnRetry.addEventListener('click', () => {
+    items.forEach(unplace);
+    renderPanel();
+  });
+
+  btnDone.addEventListener('click', () => {
+    if (!currentRoom) return;
+    if (!hasStandingSpace()) { openAlert(); return; }
+    hideCtrl(); hideTip();
+    showResult();
+  });
+
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || drag) return;
+    if (resultLayer.classList.contains('open')) return;
+    if (alertLayer.classList.contains('open')) { closeAlert(); return; }
+    if (layer.classList.contains('open')) closePopup();
+  });
+
+  /* =========================================================
+     배치 결과 화면 + 말풍선 멘트
+     ========================================================= */
+
+  /* 가구 번호 (멘트 조건에서 사용) */
+  const BED = 1, DESK = 2, CHAIR = 3, HANGER = 4, FRIDGE = 5, MICRO = 6, DRYER = 7, PLANT = 8, NIGHT = 9;
+
+  /* 거리 기준 (px, 1cm = 2px) */
+  const NEAR      = 24;    // '붙어 있다' — 12cm 이내
+  const CLOSE     = 80;    // '가깝다'   — 40cm 이내
+  const MAX_LINES = 10;    // 한 번에 보여줄 멘트 최대 개수
+
+  /* 멘트 규칙 — 위에서부터 우선순위. 조건(when)이 참인 멘트만 순서대로 노출.
+     s 에서 쓸 수 있는 것:
+       s.has(n)              n번 가구를 배치했는가
+       s.dropped(n)          n번 가구를 버렸는가 (게임에 나온 가구 중)
+       s.near(a, b, px)      a·b 가구 사이 간격이 px 이하
+       s.nearBath(n, px)     n번 가구와 화장실 사이 간격이 px 이하
+       s.nearWindow(n, px)   n번 가구와 창문 사이 간격이 px 이하
+       s.free                남은 빈 바닥 비율 (0~1, 화장실·창문 제외)
+       s.maxSquare           가장 큰 빈 정사각형 한 변(px)
+       s.placed / s.droppedCount / s.total   배치한 수 / 버린 수 / 전체 수
+       s.room                '101' ~ '105'
+       s.hasBath             화장실이 있는 방인가                                      */
+  const LINES_RULES = [
+    // 공간
+    { when: s => s.maxSquare < STAND * 1.25,           text: '딱 한 사람 설 자리만 남았다.' },
+    { when: s => s.free < 0.2,                         text: '발 디딜 틈이 거의 없다.' },
+    { when: s => s.free > 0.7 && s.placed > 0,         text: '생각보다 휑하네. 짐이 이것뿐이었나.' },
+    { when: s => s.placed === 0,                       text: '아무것도 들이지 않았다. 빈 방이 내 방이다.' },
+    { when: s => s.droppedCount === 0 && s.total > 0,  text: '다 들어가긴 했다. 아직은.' },
+    { when: s => s.droppedCount > s.placed,            text: '버린 게 가져온 것보다 많다.' },
+
+    // 없는 가구
+    { when: s => !s.has(DESK),                         text: '밥은 바닥에서 먹어야겠네!' },
+    { when: s => !s.has(BED),                          text: '오늘부터 바닥에 이불을 깔고 자야겠다.' },
+    { when: s => s.has(DESK) && !s.has(CHAIR) && s.has(BED), text: '의자가 없으니 침대 끝에 걸터앉아야지.' },
+    { when: s => s.has(DESK) && !s.has(CHAIR) && !s.has(BED), text: '책상은 있는데 앉을 데가 없다. 서서 먹자.' },
+    { when: s => s.has(CHAIR) && !s.has(DESK),         text: '의자만 덩그러니. 무릎 위가 책상이다.' },
+    { when: s => !s.has(FRIDGE),                       text: '냉장고가 없으니 장은 그날그날 봐야겠다.' },
+    { when: s => s.has(MICRO) && !s.has(FRIDGE),       text: '데울 건 있는데 넣어 둘 곳이 없다.' },
+    { when: s => s.has(FRIDGE) && !s.has(MICRO),       text: '찬밥은 찬 대로 먹어야지.' },
+    { when: s => !s.has(HANGER),                       text: '옷은 상자에 넣어 두자. 구김은 어쩔 수 없다.' },
+    { when: s => !s.has(PLANT),                        text: '초록색이 하나도 없는 방이다.' },
+    { when: s => s.has(NIGHT) && !s.has(BED),          text: '침대도 없이 협탁이라니.' },
+
+    // 화장실과의 거리
+    { when: s => s.hasBath && s.nearBath(BED, NEAR),     text: '자다가도 물 내리는 소리가 들리겠다.' },
+    { when: s => s.hasBath && (s.nearBath(FRIDGE, NEAR) || s.nearBath(MICRO, NEAR)),
+                                                         text: '부엌과 화장실이 한 걸음 거리다.' },
+    { when: s => s.hasBath && s.nearBath(DESK, NEAR),    text: '책상 옆이 바로 화장실 문이다.' },
+
+    // 가구끼리
+    { when: s => s.near(BED, FRIDGE, CLOSE),           text: '밤마다 냉장고 웅웅거리는 소리를 들으며 자겠네.' },
+    { when: s => s.near(BED, MICRO, CLOSE),            text: '누운 채로 전자레인지 돌아가는 걸 볼 수 있다.' },
+    { when: s => s.near(BED, DESK, NEAR),              text: '침대에서 내려오면 바로 출근이다.' },
+    { when: s => s.near(DESK, CHAIR, CLOSE),           text: '책상과 의자가 제짝을 찾았다.' },
+    { when: s => s.has(DESK) && s.has(CHAIR) && !s.near(DESK, CHAIR, CLOSE),
+                                                         text: '의자는 책상에서 한참 떨어져 있다.' },
+    { when: s => s.near(NIGHT, BED, NEAR),             text: '협탁 덕분에 휴대폰 둘 곳은 생겼다.' },
+    { when: s => s.has(NIGHT) && s.has(BED) && !s.near(NIGHT, BED, CLOSE),
+                                                         text: '협탁이 침대에서 너무 멀다.' },
+    { when: s => s.near(HANGER, BED, NEAR),            text: '눈 뜨면 오늘 입을 옷이 보인다.' },
+
+    // 창문
+    { when: s => s.nearWindow(PLANT, CLOSE),           text: '화분은 창가에 두었다. 그나마 다행이다.' },
+    { when: s => s.has(PLANT) && !s.nearWindow(PLANT, CLOSE), text: '화분에 햇빛이 닿을까?' },
+    { when: s => s.nearWindow(BED, NEAR),              text: '아침 햇살에 눈을 뜨겠다. 겨울엔 웃풍이 들겠지만.' },
+    { when: s => s.nearWindow(HANGER, NEAR),           text: '옷걸이가 창문을 가린다.' },
+
+    // 방
+    { when: s => s.room === '105',                     text: '창문 하나, 문 하나. 그게 전부다.' },
+  ];
+  const DEFAULT_LINE = '그럭저럭 살 만하겠다.';
+
+  /* 호실을 마친 뒤 검정 화면 스토리 — 한 항목이 한 화면
+     문자열: 문장 (<br> 줄바꿈) / { img: '파일.png' }: 이미지 한 장 (관련 기사 등, 파일이 없으면 건너뜀) */
+  const ROOM_OUTRO = {
+    '101': [
+      '2학년 겨울, 계약 만료를 앞두고 집주인과 연락이 끊겼다.',
+      '같은 건물 세입자들의 단톡방이 생겼고, 그곳의 대부분은 나와 비슷한 나이였다. ' +
+      "부모님의 평생은 등기부등본 몇 줄 아래로 사라졌다. 나는 그날 처음으로 '피해자'라는 단어로 불렸다.",
+      '새로운 집을 찾아야 한다.',
+      { img: 'article1.png' }          // 관련 기사
+    ],
+    '102': [
+      '학교 앞 원룸으로 옮기며 아르바이트를 두 개로 늘렸다.',
+      '보증금은 겨우 마련했지만 매달 월세를 내니 식비도 빠듯했다. ' +
+      '재계약 날, 집주인은 "요즘 이 동네 다 이 정도"라며 새로운 숫자를 불렀다.',
+      '이 금액은 감당할 수 없다.'
+    ],
+    '103': [
+      '옥탑방은 학교에서 조금 멀었지만 하늘과는 가까웠다. 덕분에 여름이 가장 먼저 도착했다.',
+      '선풍기를 틀어놓고 기말 리포트를 쓰던 8월, 아르바이트하던 카페가 문을 닫았다.',
+      '고시원을 알아봐야겠어.'
+    ],
+    '104': [
+      '창문도 없는 고시원에서 몇 달을 살았지만, 결국 통장 잔고는 고시원 한 달 치도 남지 않았고, 나는 휴학 신청서를 냈다.',
+      '이제 정말 갈 곳이 없다.'
+    ],
+    '105': [
+      '동자동의 방은 5㎡였다. 내가 누우면 꽉 차는 공간이다.',
+      '내가 가진 모든 물건들을 버렸다.'
+    ]
+  };
+
+  /* 방 정보 (결과 화면 2단계) — 호실마다 직접 수정하세요
+     img: 이미지 파일 경로 / area: 면적 / rent: 금액 / rentLabel: 금액 칸 제목 (없으면 '평균 월세') */
+  const ROOM_INFO = {
+    '101': { img: 'info101.png', title: 'LH 연구 적정 면적 원룸',
+             desc: "토지주택연구원의 'LH형 적정 주거공간 설정 연구'에 따르면, 1인 가구가 쾌적하게 생활할 수 있는 " +
+                   '적정 규모는 전용면적 32.6㎡~42.3㎡이다. 가구들을 놓고도 걸어다닐 수 있는 정도로, ' +
+                   '법적 최저주거기준(14㎡, 약 4.2평)의 2배 이상 수준이다.',
+             area: '32.6㎡', rentLabel: '평균 전세', rent: '1억' },
+    '102': { img: 'info102.png', title: '일반 원룸',
+             desc: '방 한 개 안에 침실·주방·생활 공간이 함께 구성된 1인 가구 중심의 주거 형태이다. ' +
+                   '침대와 책상, 작은 주방이 한 줄로 늘어선 경우가 많다.',
+             area: '25㎡', rent: '53만원' },
+    '103': { img: 'info103.png', title: '옥탑방',
+             desc: '건물 옥상의 유휴 공간을 활용하여 만든 간이 주거 공간으로, 일반 원룸보다 저렴하다. ' +
+                   '외부에 노출되어 있어 여름에는 덥고 겨울에는 추우며 방수와 단열에 취약하다.',
+             area: '10㎡', rent: '32만원' },
+    '104': { img: 'info104.png', title: '고시원',
+             desc: '고시원은 본래 고시나 시험을 준비하는 수험생을 위해 만들어진 소형 임대 주거 시설로, ' +
+                   '현재는 1인 가구·직장인·학생 등이 보증금 부담 없이 단기 또는 장기로 거주하는 초소형 주거 형태이다. ' +
+                   '공용 공간이 있다.',
+             area: '7㎡', rent: '38만원' },
+    '105': { img: 'info105.png', title: '쪽방',
+             desc: '쪽방은 0.5평에서 2평 남짓한 한 사람이 겨우 누울 수 있는 크기의 방이다. ' +
+                   '화장실과 샤워실은 여러 가구가 함께 쓰고, 냉난방과 환기는 대부분 개인이 알아서 해결해야 한다. ' +
+                   '법적인 정의조차 없어서 최저주거기준도, 면적 기준도 적용되지 않는다.',
+             area: '5㎡', rent: '20만원' }
+  };
+
+  /* ---------- 조건 계산 ---------- */
+  function gap(a, b) {             // 두 사각형 사이 간격 (겹치면 0)
+    const dx = Math.max(0, Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w));
+    const dy = Math.max(0, Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h));
+    return Math.hypot(dx, dy);
+  }
+  function boxOf(it) {             // 가구의 실제 그림 범위 (바닥 좌표)
+    const t = it.trim;
+    return { x: it.x + t.x0, y: it.y + t.y0, w: t.x1 - t.x0, h: t.y1 - t.y0 };
+  }
+
+  function makeStats() {
+    const placed = items.filter(i => i.placed);
+    const byId = id => placed.find(i => i.id === id);
+    const g = buildOcc();
+    let free = 0, usable = 0;
+    for (let i = 0; i < g.occ.length; i++) {
+      if (g.occ[i] === 2) continue;
+      usable++;
+      if (g.occ[i] === 0) free++;
+    }
+    return {
+      room: currentRoom,
+      hasBath: !!planInfo.bath,
+      placed: placed.length,
+      droppedCount: avail().length - placed.length,   // 이번 단계에서 버린 수
+      total: avail().length,
+      free: usable ? free / usable : 0,
+      maxSquare: largestEmptySquare(g),
+      has: id => !!byId(id),
+      dropped: id => avail().some(i => i.id === id) && !byId(id),
+      near: (a, b, px) => {
+        const A = byId(a), B = byId(b);
+        return !!(A && B) && gap(boxOf(A), boxOf(B)) <= px;
+      },
+      nearBath: (id, px) => {
+        const A = byId(id);
+        return !!(A && planInfo.bath) && gap(boxOf(A), planInfo.bath) <= px;
+      },
+      nearWindow: (id, px) => {
+        const A = byId(id);
+        return !!A && planInfo.windows.some(w => gap(boxOf(A), w) <= px);
+      }
+    };
+  }
+
+  function buildLines() {
+    const s = makeStats();
+    const out = [];
+    for (const r of LINES_RULES) {
+      try { if (r.when(s)) out.push(r.text); } catch (e) {}
+      if (out.length >= MAX_LINES) break;
+    }
+    return out.length ? out : [DEFAULT_LINE];
+  }
+
+  /* ---------- 결과 화면 ---------- */
+  const resultLayer = document.getElementById('resultLayer');
+  const bubble  = document.getElementById('bubble');
+  const msgEl   = document.getElementById('msg');
+  const counter = document.getElementById('counter');
+  let lines = [], lineIdx = 0;
+  const pad2 = n => String(n).padStart(2, '0');
+
+  function showLine(i, animate) {
+    lineIdx = i;
+    const set = () => {
+      msgEl.textContent = lines[i];
+      counter.textContent = `${pad2(i + 1)}/${pad2(lines.length)}`;
+      msgEl.classList.remove('out');
+    };
+    if (!animate) { set(); return; }
+    msgEl.classList.add('out');
+    setTimeout(set, 180);
+  }
+  // 말풍선 클릭 → 다음 멘트 (마지막 다음엔 처음으로)
+  const nextLine = () => { if (lines.length > 1) showLine((lineIdx + 1) % lines.length, true); };
+  bubble.addEventListener('click', nextLine);
+  bubble.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nextLine(); } });
+
+  function fillCol(col, list, emptyText) {
+    col.innerHTML = '';
+    if (!list.length) { col.innerHTML = `<p class="col-empty">${emptyText}</p>`; return; }
+    list.forEach((it, n) => {
+      const slot = document.createElement('div');
+      slot.className = 'slot';
+      const num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = n + 1;
+      slot.appendChild(num);
+      const img = document.createElement('img');
+      img.src = it.src;
+      img.alt = it.id === 'school' ? SCHOOL.name : (ITEM_NAMES[it.id] || '');
+      img.draggable = false;
+      const d = rotData(it, 0);                       // 썸네일은 원래 방향
+      const tb = THUMB * (THUMB_SCALES[it.id] ?? 1);
+      const f = Math.min(tb / d.w, tb / d.h);
+      img.style.width  = Math.round(d.w * f) + 'px';
+      img.style.height = Math.round(d.h * f) + 'px';
+      slot.style.height = (Math.max(THUMB, Math.round(d.h * f)) + SLOT_PAD * 2) + 'px';
+      img.addEventListener('pointerenter', e => showTip(e, it));
+      img.addEventListener('pointermove', e => showTip(e, it));
+      img.addEventListener('pointerleave', hideTip);
+      slot.appendChild(img);
+      col.appendChild(slot);
+    });
+  }
+
+  let resultStep = 0;          // 0: 물건 목록, 1: 방 정보
+  const viewList = document.getElementById('viewList');
+  const viewInfo = document.getElementById('viewInfo');
+
+  function setStep(n) {
+    resultStep = n;
+    viewList.classList.toggle('show', n === 0);
+    viewInfo.classList.toggle('show', n === 1);
+    resultLayer.classList.toggle('step-info', n === 1);
+    hideTip();
+  }
+
+  function fillInfo(no) {
+    const d = ROOM_INFO[no] || {};
+    const img = document.getElementById('infoImg');
+    // 주의: 'visible' 을 직접 지정하면 숨겨진 2단계 화면 안에서도 이 이미지만 보이고 클릭을 가로챔
+    img.style.visibility = '';                                   // 부모(2단계 화면) 표시 상태를 따름
+    img.onerror = () => { img.style.visibility = 'hidden'; };   // 이미지가 없으면 빈 칸
+    img.src = d.img || '';
+    img.alt = d.title || '';
+    document.getElementById('infoTitle').textContent = d.title || '';
+    document.getElementById('infoDesc').textContent  = d.desc  || '';
+    document.getElementById('infoArea').textContent  = d.area  || '';
+    document.getElementById('infoRent').textContent  = d.rent  || '';
+    document.getElementById('infoRentLabel').textContent = d.rentLabel || '평균 월세';
+    fitDesc();
+  }
+
+  // 설명글이 길면 표와 겹치지 않을 때까지 글자 크기를 조금씩 줄임 (22px → 최소 17px)
+  function fitDesc() {
+    const desc = document.getElementById('infoDesc');
+    const tableTop = document.querySelector('.info-table').offsetTop;
+    const wasHidden = getComputedStyle(viewInfo).visibility === 'hidden';
+    viewInfo.style.visibility = 'hidden';            // 측정은 보이지 않게
+    viewInfo.style.display = 'block';
+    let size = 22;
+    desc.style.fontSize = size + 'px';
+    while (size > 17 && desc.offsetTop + desc.offsetHeight > tableTop - 18) {
+      size -= 1;
+      desc.style.fontSize = size + 'px';
+    }
+    viewInfo.style.visibility = '';
+    viewInfo.style.display = '';
+  }
+
+  /* 결과 목록 스크롤 보강: 휠은 직접 스크롤, 마우스로 끌어서도 스크롤 */
+  ['colKeep', 'colDrop'].forEach(id => {
+    const col = document.getElementById(id);
+    col.addEventListener('wheel', e => {
+      if (col.scrollHeight <= col.clientHeight) return;
+      e.preventDefault();
+      col.scrollTop += e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
+    }, { passive: false });
+    let sy = 0, st = 0, on = false;
+    col.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      on = true; sy = e.clientY; st = col.scrollTop;
+      col.classList.add('dragging');
+      col.setPointerCapture(e.pointerId);
+    });
+    col.addEventListener('pointermove', e => {
+      if (!on) return;
+      col.scrollTop = st - (e.clientY - sy) / scale();
+    });
+    const stop = () => { on = false; col.classList.remove('dragging'); };
+    col.addEventListener('pointerup', stop);
+    col.addEventListener('pointercancel', stop);
+  });
+
+  function showResult() {
+    setStep(0);
+    fillInfo(currentRoom);
+    lines = buildLines();
+    showLine(0, false);
+    fillCol(document.getElementById('colKeep'), items.filter(i => i.placed),  '배치한 물건이 없다.');
+    // 버린 물건: (마지막 단계) 학교 → 이번에 버린 것 → 예전에 버린 것
+    const nowDropped  = avail().filter(i => !i.placed);
+    const prevDropped = droppedStore.get().map(id => items.find(i => i.id === id)).filter(Boolean);
+    const dropList = [...nowDropped, ...prevDropped];
+    if (currentRoom === ORDER[ORDER.length - 1] && schoolItem) dropList.unshift(schoolItem);   // 학교는 맨 위
+    fillCol(document.getElementById('colDrop'), dropList, '버린 물건이 없다.');
+    document.getElementById('colKeep').scrollTop = 0;
+    document.getElementById('colDrop').scrollTop = 0;
+    resultLayer.classList.add('open');
+    resultLayer.setAttribute('aria-hidden', 'false');
+  }
+
+  // 다음으로 → (1단계) 방 정보로 전환 → (2단계) 결과 저장, 다음 칸 활성화
+  document.getElementById('btnNext').addEventListener('click', () => {
+    if (!currentRoom) return;
+    if (resultStep === 0) { setStep(1); return; }
+    try {
+      const result = items.filter(i => i.placed).map(i => ({ id: i.id, x: i.x, y: i.y, rot: i.rot * 90 }));
+      localStorage.setItem('pyeong-layout-' + currentRoom, JSON.stringify(result));
+      localStorage.setItem('pyeong-lines-' + currentRoom, JSON.stringify(lines));
+    } catch (e) {}
+    // 이번에 배치하지 않은 물건 → 다음 단계부터 제외
+    const prev = droppedStore.get();
+    const add = avail().filter(i => !i.placed).map(i => i.id).filter(id => !prev.includes(id));
+    droppedStore.set([...add, ...prev]);
+    progress = Math.min(ORDER.indexOf(currentRoom) + 1, ORDER.length);
+    store.set(progress);
+    hideTip();
+    // 마지막 호실(105)이면 문장 뒤 info.html 로 이동
+    const isLast = currentRoom === ORDER[ORDER.length - 1];
+    playOutro(ROOM_OUTRO[currentRoom], isLast ? FINAL_PAGE : null);
+  });
+
+  // 검정 화면 → 한 문장 페이드 → 호실 화면으로 복귀 (다음 칸 채워짐)
+  const story = document.getElementById('story');
+  const storyText = document.getElementById('storyText');
+  let outroBusy = false;
+  const FINAL_PAGE = 'https://USERNAME.github.io/info/info.html';   // 105호를 마친 뒤·건너뛰기 → 정보 저장소 주소 (USERNAME 수정)
+  async function playOutro(text, goTo) {
+    if (outroBusy) return;
+    outroBusy = true;
+    story.classList.add('on');                    // 검정 화면으로
+    await wait(FADE);
+    resultLayer.classList.remove('open');         // 뒤에서 결과·게임 창 정리
+    resultLayer.setAttribute('aria-hidden', 'true');
+    closePopup();
+    for (const slide of [].concat(text || [])) {
+      let hold;
+      if (typeof slide === 'object' && slide.img) {
+        const ok = await new Promise(r => { const im = new Image(); im.onload = () => r(true); im.onerror = () => r(false); im.src = slide.img; });
+        if (!ok) continue;                        // 이미지가 없으면 건너뜀
+        storyText.innerHTML = `<img class="story-img" src="${slide.img}" alt="">`;
+        hold = IMG_HOLD;
+      } else {
+        storyText.innerHTML = slide;
+        hold = holdFor(slide);
+      }
+      storyText.classList.add('show');
+      await wait(FADE + hold);
+      storyText.classList.remove('show');
+      await wait(FADE + 150);
+    }
+    if (goTo) { location.href = goTo; return; }   // 검정 화면 그대로 다음 페이지로
+    document.getElementById('rooms').classList.add('quick');
+    updateRooms();
+    story.classList.remove('on');                 // 호실 화면으로
+    await wait(FADE);
+    outroBusy = false;
+  }
+
+  updateRooms();
 
   /* ---------- 장면 전환 ---------- */
   const intro = document.getElementById('intro');
@@ -244,18 +2220,16 @@ body.rooms-on .rooms {
       if (roomsShown) return;
       intro.innerHTML = line;
       intro.classList.add('show');
-      await wait(FADE + HOLD);
+      await wait(FADE + holdFor(line));
       if (roomsShown) return;
       intro.classList.remove('show');
-      await wait(FADE + 200);
+      await wait(FADE + 150);
     }
     showRooms();
   }
 
-  // 건너뛰기: 호실 화면에서만 노출. 이동할 곳이 정해지면 여기에 연결
-  skip.addEventListener('click', () => {
-    // location.href = '...';
-  });
+  // 건너뛰기: 정보 페이지(info.html)로 바로 이동
+  skip.addEventListener('click', () => { location.href = FINAL_PAGE; });
 
   // 한 번이라도 입장했다면 인트로 없이 호실 화면부터
   if (progress > 0) {
